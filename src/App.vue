@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import { IonApp, IonRouterOutlet, loadingController } from "@ionic/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { translate, emitter, firebaseMessaging, logger, useNotificationStore, i18n, useSessionChangeAlert } from "@common";
+import { translate, emitter, firebaseMessaging, logger, useNotificationStore, i18n, useSessionChangeAlert, useAppUpdate } from "@common";
 import { useAuth } from "@common/composables/useAuth";
 import { Settings } from "luxon";
 import { useUserStore } from "@/store/user";
@@ -44,7 +44,11 @@ const dismissLoader = () => {
   }
 };
 
+// Shows the framework's update toast; it never reloads on its own, so unsaved work is safe.
+const { startAppUpdateWatch } = useAppUpdate();
+
 onMounted(async () => {
+  startAppUpdateWatch();
   loader.value = await loadingController.create({
     message: translate("Loading..."),
     backdropDismiss: false

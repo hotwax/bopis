@@ -12,10 +12,6 @@ import { firebaseUtil } from "@/utils/firebaseUtil";
 interface UserState {
   permissions: any[]
   current: any
-  pwaState: {
-    updateExists: boolean
-    registration: any
-  }
   timeZones: any[],
   localeOptions: any,
   locale: string,
@@ -30,10 +26,6 @@ export const useUserStore = defineStore("user", {
   state: (): UserState => ({
     permissions: [],
     current: {},
-    pwaState: {
-      updateExists: false,
-      registration: null
-    },
     timeZones: [],
     localeOptions: import.meta.env.VITE_LOCALES ? JSON.parse(import.meta.env.VITE_LOCALES) : { "en-US": "English" },
     locale: 'en-US',
@@ -50,9 +42,6 @@ export const useUserStore = defineStore("user", {
     },
     getUserProfile(state: UserState) {
       return state.current
-    },
-    getPwaState(state: UserState) {
-      return state.pwaState
     },
     getCurrency(state: UserState) {
       return state.current.currency
@@ -85,14 +74,6 @@ export const useUserStore = defineStore("user", {
     },
     setPermissionsState(payload: any) {
       this.permissions = payload
-    },
-    setPwaState(payload: any) {
-      this.pwaState.registration = payload.registration
-      this.pwaState.updateExists = payload.updateExists
-    },
-    updatePwaState(payload: any) {
-      this.pwaState.registration = payload.registration;
-      this.pwaState.updateExists = payload.updateExists;
     },
     async fetchUserProfile() {
       try {
@@ -226,9 +207,6 @@ export const useUserStore = defineStore("user", {
         i18n.global.locale.value = newLocale as any
         this.locale = newLocale
       }
-    },
-    setUnreadNotificationsStatus(payload: any) {
-      this.pwaState.updateExists = payload
     },
     async postLogin() {
       try {
