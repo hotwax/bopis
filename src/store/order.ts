@@ -1270,7 +1270,7 @@ export const useOrderStore = defineStore('order', {
         const resp = await api({
           url: "/fop/apps/pdf/PrintPicklist",
           method: "GET",
-          baseURL: commonUtil.getMaargBaseURL(),
+          baseURL: commonUtil.getMaargHostURL(),
           responseType: "blob",
           params: { picklistId }
         });
@@ -1298,8 +1298,8 @@ export const useOrderStore = defineStore('order', {
     async printPackingSlip(shipmentIds: Array<string>): Promise<any> {
       try {
         const resp = await api({
-          url: "fop/apps/pdf/PrintPackingSlip",
-          baseURL: commonUtil.getMaargBaseURL(),
+          url: "/fop/apps/pdf/PrintPackingSlip",
+          baseURL: commonUtil.getMaargHostURL(),
           method: "GET",
           params: {
             shipmentId: shipmentIds
@@ -1388,7 +1388,7 @@ export const useOrderStore = defineStore('order', {
         const resp = await api({
           url: "/fop/apps/pdf/PrintPackingSlipAndLabel",
           method: "GET",
-          baseURL: commonUtil.getMaargBaseURL(),
+          baseURL: commonUtil.getMaargHostURL(),
           params: {
             shipmentId: shipmentIds
           },
