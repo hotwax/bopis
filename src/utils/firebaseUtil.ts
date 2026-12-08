@@ -305,7 +305,9 @@ async function showNotificationToast(payload: any) {
  * The banner must go through the FCM worker specifically: it owns the notificationclick handler,
  * so a banner raised on any other registration would do nothing when tapped.
  */
-export async function alertForNotification(payload: any, { showToast = true, playChime = true } = {}) {
+export async function alertForNotification(payload: any, {
+  showToast = true, playChime = true, source = "open_order_watcher", orderCount = 1
+} = {}) {
   let pushWorker: ServiceWorkerRegistration | null = null;
 
   try {
@@ -314,10 +316,16 @@ export async function alertForNotification(payload: any, { showToast = true, pla
     logger.warn("Could not resolve the push worker for the foreground alert", error);
   }
 
-  await showForegroundSystemNotification(payload, pushWorker);
+  const bannerShown = await showForegroundSystemNotification(payload, pushWorker);
+  const orderId = payload?.data?.orderId ?? "none";
+  const messageId = payload?.messageId ?? payload?.fcmMessageId ?? "none";
+  logger.info(`BOPIS alert source=${source} event=banner orderId=${orderId} orderCount=${orderCount} messageId=${messageId} shown=${bannerShown} workerAvailable=${Boolean(pushWorker)}`);
 
   // if (playChime) announceNewOrder();
-  if (showToast) await showNotificationToast(payload);
+  if (showToast) {
+    await showNotificationToast(payload);
+    logger.info(`BOPIS alert source=${source} event=toast orderId=${orderId} orderCount=${orderCount} messageId=${messageId}`);
+  }
 }
 
 /**
@@ -541,6 +549,12 @@ const initialiseFirebaseMessaging = async ({ userId }: { userId?: string } = {})
         tokenRegistered = await registerToken(token);
       },
       async (notification: any) => {
+        const payload = notification.notification;
+        const source = notification.isForeground ? "firebase_foreground" : "firebase_background";
+        const orderId = payload?.data?.orderId ?? "none";
+        const messageId = payload?.messageId ?? payload?.fcmMessageId ?? "none";
+        logger.info(`BOPIS alert source=${source} event=received orderId=${orderId} messageId=${messageId}`);
+
         if (notification.isForeground) {
           // Banner only. The chime, the toast and the history row all come from the open order
           // watcher - raising them here as well would double up on any device where both push and
@@ -554,14 +568,14 @@ const initialiseFirebaseMessaging = async ({ userId }: { userId?: string } = {})
           // It must be shown through the FCM worker specifically: that worker owns the
           // notificationclick handler, so a banner raised on any other registration would do
           // nothing when tapped.
-          await alertForNotification(notification.notification, { showToast: false, playChime: false });
+          await alertForNotification(payload, { showToast: false, playChime: false, source });
           return;
         }
 
         // A background message is the one case the local diff cannot see, so it is recorded here.
         // History is owned by this app's IndexedDB store rather than the persisted `@common`
         // store, so that it survives logout instead of being wiped with the session.
-        await useNotificationHistoryStore().addNotification(notification.notification);
+        await useNotificationHistoryStore().addNotification(payload);
       }
     ).then((outcome) => {
       // Only a token the backend accepted makes this device initialised. initialiseFirebaseApp also

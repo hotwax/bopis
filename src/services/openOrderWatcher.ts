@@ -32,14 +32,18 @@ let areListenersAttached = false;
  */
 async function fetchAllOpenOrders(facilityId: string): Promise<any[] | null> {
   const ordersById = new Map<string, any>();
+  let query = "pickup";
+  let pageIndex = 0;
 
   try {
     for (const showShippingOrders of [false, true]) {
+      query = showShippingOrders ? "shipping" : "pickup";
       const queryParams = buildOpenOrdersQuery({ facilityId, viewIndex: 0, showShippingOrders });
       let fetched = 0;
       let total = 0;
 
       do {
+        pageIndex = queryParams.pageIndex;
         const resp = await api({ url: "oms/orders/pickup", method: "get", params: queryParams }) as any;
         // A 200 without an orders array is not "no orders": seeding from it would announce every
         // open order on the next check.
@@ -62,8 +66,8 @@ async function fetchAllOpenOrders(facilityId: string): Promise<any[] | null> {
         if (!orders.length) break;
       } while (fetched < total);
     }
-  } catch (error) {
-    logger.error("New order watcher could not fetch open orders", error);
+  } catch (error: any) {
+    logger.error(`BOPIS open orders event=fetch_failed facilityId=${facilityId} query=${query} pageIndex=${pageIndex} httpStatus=${error?.response?.status ?? error?.status ?? "none"}`);
     return null;
   }
 
