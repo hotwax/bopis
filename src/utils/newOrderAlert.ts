@@ -35,6 +35,7 @@ function isSubscribedToNewOrders(facilityId: string) {
 let trackedFacilityId = "";
 /** null means nothing has been observed yet for this facility, which is not the same as "none". */
 let seenOrderIds: Set<string> | null = null;
+let previousOpenOrderIds = new Set<string>();
 
 interface SyncOpenOrdersArgs {
   facilityId: string;
@@ -45,8 +46,12 @@ interface SyncOpenOrdersArgs {
 
 /** Drops the baseline so the next observation seeds silently instead of announcing. */
 export function resetNewOrderTracking() {
+  if (trackedFacilityId) {
+    logger.info(`BOPIS open orders event=reset facilityId=${trackedFacilityId} openCount=${previousOpenOrderIds.size}`);
+  }
   trackedFacilityId = "";
   seenOrderIds = null;
+  previousOpenOrderIds.clear();
 }
 
 /**
@@ -119,15 +124,29 @@ export async function syncOpenOrders({ facilityId, orders, isSearchActive = fals
   }
 
   const currentOrders = (orders || []).filter((order: any) => order?.orderId);
+  const currentOpenOrderIds = new Set<string>(currentOrders.map((order: any) => order.orderId));
 
   // Startup, and the first observation after any reset, seeds silently. Orders already on screen
   // when the app opens are not news, and announcing them would be a burst of banners at login.
   if (seenOrderIds === null) {
-    seenOrderIds = new Set(currentOrders.map((order: any) => order.orderId));
+    seenOrderIds = new Set(currentOpenOrderIds);
+    previousOpenOrderIds = currentOpenOrderIds;
+    logger.info(`BOPIS open orders event=baseline facilityId=${facilityId} openCount=${currentOpenOrderIds.size}`);
     return [];
   }
 
   const newOrders = currentOrders.filter((order: any) => !seenOrderIds?.has(order.orderId));
+  for (const orderId of previousOpenOrderIds) {
+    if (!currentOpenOrderIds.has(orderId)) {
+      logger.info(`BOPIS open orders event=removed facilityId=${facilityId} orderId=${orderId}`);
+    }
+  }
+  for (const orderId of currentOpenOrderIds) {
+    if (!previousOpenOrderIds.has(orderId) && seenOrderIds.has(orderId)) {
+      logger.info(`BOPIS open orders event=returned facilityId=${facilityId} orderId=${orderId}`);
+    }
+  }
+  previousOpenOrderIds = currentOpenOrderIds;
 
   // Recorded before alerting so a failure to display cannot make the same order announce again
   // on every subsequent poll.
@@ -138,8 +157,14 @@ export async function syncOpenOrders({ facilityId, orders, isSearchActive = fals
   // Checked after the baseline is updated, not before: an unsubscribed stretch must not leave a
   // gap that gets announced in one burst when the preference is switched back on. The orders are
   // still returned, since they are new whether or not this device is told about them.
-  if (!isSubscribedToNewOrders(facilityId)) return newOrders;
+  const subscribed = isSubscribedToNewOrders(facilityId);
+  for (const order of newOrders) {
+    const outcome = subscribed ? "alert_requested" : "not_subscribed";
+    logger.info(`BOPIS open orders event=discovered facilityId=${facilityId} orderId=${order.orderId} outcome=${outcome}`);
+  }
+  if (!subscribed) return newOrders;
 
+  let stage = "history";
   try {
     // Every new order is recorded, not just the one named in a collapsed banner: the notifications
     // page is a log of orders rather than of alerts, and each row is keyed on its own order id.
@@ -147,9 +172,10 @@ export async function syncOpenOrders({ facilityId, orders, isSearchActive = fals
       await useNotificationHistoryStore().addNotification(buildOrderPayload(order, facilityId));
     }
 
-    await alertForNotification(buildAlertPayload(newOrders, facilityId));
-  } catch (error) {
-    logger.error("Could not raise the new order alert", error);
+    stage = "display";
+    await alertForNotification(buildAlertPayload(newOrders, facilityId), { source: "open_order_watcher", orderCount: newOrders.length });
+  } catch {
+    logger.error(`BOPIS alert source=open_order_watcher event=failed facilityId=${facilityId} stage=${stage} orderCount=${newOrders.length}`);
   }
 
   return newOrders;

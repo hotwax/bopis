@@ -775,6 +775,7 @@ export const useOrderStore = defineStore('order', {
         facilityId: payload.shipGroup.facilityId,
         shipmentId: payload.shipGroup.shipmentId
       }
+      const packContext = `orderId=${params.orderId} facilityId=${params.facilityId} shipGroupSeqId=${payload.shipGroup.shipGroupSeqId} shipmentId=${params.shipmentId ?? "none"} method=${payload.shipGroup.shipmentMethodTypeId} priorShipmentStatus=${payload.shipGroup.shipmentStatusId ?? "none"}`;
       let resp: any = {};
       try {
         if(payload.shipGroup.shipmentMethodTypeId === 'STOREPICKUP') {
@@ -788,6 +789,7 @@ export const useOrderStore = defineStore('order', {
           payload.order = { ...payload.order, readyToShip: true }
           this.updateCurrent({ order: payload.order })
           commonUtil.showToast(translate("Order packed and ready for delivery"))
+          logger.info(`BOPIS pack event=confirmed outcome=local_only ${packContext}`);
           return;
         }
 
@@ -800,10 +802,13 @@ export const useOrderStore = defineStore('order', {
           }
           this.updateCurrent({ order: payload.order })
           commonUtil.showToast(translate("Order packed and ready for delivery"))
+          logger.info(`BOPIS pack event=confirmed outcome=shipment_packed ${packContext}`);
         } else {
+          logger.warn(`BOPIS pack event=failed ${packContext} httpStatus=${resp.status ?? "none"}`);
           commonUtil.showToast(translate("Something went wrong"))
         }
       } catch (err) {
+        logger.error(`BOPIS pack event=failed ${packContext} httpStatus=${(err as any)?.response?.status ?? "none"}`);
         logger.error(err)
         commonUtil.showToast(translate("Something went wrong"))
       } finally {
@@ -1296,11 +1301,25 @@ export const useOrderStore = defineStore('order', {
       });
     },
     async createPicklist(payload: any): Promise<any> {
-      return api({
-        url: `/poorti/createOrderFulfillmentWave`,
-        method: "POST",
-        data: payload
-      });
+      // Both callers create a wave for a single order and ship group.
+      const firstItem = payload.orderItems?.[0];
+      const waveContext = `orderId=${firstItem?.orderId ?? "none"} facilityId=${payload.facilityId} shipGroupSeqId=${firstItem?.shipGroupSeqId ?? "none"} method=${payload.shipmentMethodTypeId}`;
+      try {
+        const response = await api({
+          url: `/poorti/createOrderFulfillmentWave`,
+          method: "POST",
+          data: payload
+        });
+        if (commonUtil.hasError(response)) {
+          logger.warn(`BOPIS pack event=wave_failed ${waveContext} httpStatus=${response?.status ?? "none"}`);
+        } else {
+          logger.info(`BOPIS pack event=wave_created ${waveContext} shipmentId=${response?.data?.shipmentIds?.[0] ?? "none"}`);
+        }
+        return response;
+      } catch (error) {
+        logger.error(`BOPIS pack event=wave_failed ${waveContext} httpStatus=${(error as any)?.response?.status ?? "none"}`);
+        throw error;
+      }
     },
     async printPicklist(picklistId: string, orderId: string): Promise<any> {
       try {

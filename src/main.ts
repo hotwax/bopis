@@ -25,15 +25,14 @@ import "@common/css/settings.css"
 import "@common/css/theme.css"
 import './theme/variables.css';
 
-import { createDxpI18n, logger, initialiseConfig } from '@common';
+import { createDxpI18n, logger, initialiseConfig, useNotificationStore } from '@common';
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import localeMessages from '@/locales'
 import { useUserStore } from './store/user';
+import { useProductStore } from './store/productStore';
 import { faroUtil } from '@/utils/faroUtil';
 import { logStore } from '@/utils/logStore';
-
-faroUtil.initialiseFaro()
 
 const app = createApp(App)
 const pinia = createPinia();
@@ -46,7 +45,7 @@ app.use(IonicVue, {
   innerHTMLTemplatesEnabled: true
 })
   .use(logger, {
-    level: import.meta.env.VITE_DEFAULT_LOG_LEVEL,
+    level: import.meta.env.VITE_DEFAULT_LOG_LEVEL === "debug" ? "debug" : "info",
     afterHooks: [faroUtil.faroLoggerHook, logStore.logStoreHook]
   })
   .use(pinia)
@@ -64,6 +63,13 @@ initialiseConfig({
   get current() { return useUserStore().current },
   set current(val) { useUserStore().current = val },
   router: router
+})
+
+faroUtil.initialiseFaro({
+  getContext: () => ({
+    facilityId: useProductStore().getCurrentFacility?.facilityId,
+    deviceId: useNotificationStore().getFirebaseDeviceId
+  })
 })
 
 router.isReady().then(() => {
