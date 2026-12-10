@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
+import { CANCELLATION_SYNC_FEED_IDS, PROCESS_REFUND_SETTING_TYPE, isRealTimeFeed, isSettingEnabled } from "@/utils/cancellationSync";
 import { orderUtil } from '@/utils/orderUtil'
-import { api, client, commonUtil, emitter, logger, useSolrSearch, translate } from '@common';
+import { api, commonUtil, emitter, logger, useSolrSearch, translate } from '@common';
 import { useProductStore as useProductStore } from "@/store/productStore";
 import { useProductStore as useProduct } from "@/store/product";
 import { useUserStore } from "@/store/user";
@@ -1440,23 +1441,54 @@ export const useOrderStore = defineStore('order', {
         data: payload
       })
     },
-    async fetchJobInformation(payload: any): Promise<any> {
-      return api({
-        url: "/findJobs",
-        method: "get",
-        params: payload,
-        baseURL: commonUtil.getOmsURL()
-      });
+    // Whether a cancellation made here reaches Shopify, and whether its refund moves money.
+    // The two checks are independent. A failed sync check reports sync as off. A failed refund check
+    // reports null (unknown), not off: the sob/* endpoints it reads are granted to admins only, so for
+    // store managers it fails with a 403, and saying "Refund processing is disabled" would be a guess.
+    async fetchCancellationSyncStatus(productStoreId: string): Promise<{ isCancellationSyncEnabled: boolean, isProcessRefundEnabled: boolean | null }> {
+      const [syncResult, refundResult] = await Promise.allSettled([
+        this.fetchCancellationSyncEnabled(),
+        this.fetchProcessRefundEnabled(productStoreId)
+      ]);
+
+      if(syncResult.status === "rejected") {logger.error("Failed to fetch the cancellation sync status", syncResult.reason);}
+      if(refundResult.status === "rejected") {logger.error("Failed to fetch the refund processing status", refundResult.reason);}
+
+      return {
+        isCancellationSyncEnabled: syncResult.status === "fulfilled" && syncResult.value,
+        isProcessRefundEnabled: refundResult.status === "fulfilled" ? refundResult.value : null
+      };
     },
-    async getProcessRefundStatus(productStoreId: any): Promise<any> {
-      return api({
-        url: "/admin/shopifyShops",
+    // A whole-order cancellation goes through the order feed and a partial one through the item feed,
+    // so sync counts as enabled only when both feeds push in real time.
+    async fetchCancellationSyncEnabled(): Promise<boolean> {
+      const dataFeeds = await Promise.all(CANCELLATION_SYNC_FEED_IDS.map(async (dataFeedId) => {
+        const resp: any = await api({ url: `admin/dataFeeds/${dataFeedId}`, method: "GET" });
+        if(commonUtil.hasError(resp)) {throw resp.data;}
+
+        return resp.data;
+      }));
+
+      return dataFeeds.every(isRealTimeFeed);
+    },
+    async fetchProcessRefundEnabled(productStoreId: string): Promise<boolean> {
+      if(!productStoreId) {return false;}
+
+      const shopsResp: any = await api({ url: "sob/shopify/shops", method: "GET", params: { productStoreId, pageSize: 100 } });
+      if(commonUtil.hasError(shopsResp)) {throw shopsResp.data;}
+      const shopIds = (Array.isArray(shopsResp.data) ? shopsResp.data : []).map((shop: any) => shop.shopId).filter(Boolean);
+      if(!shopIds.length) {return false;}
+
+      const settingsResp: any = await api({
+        url: "sob/shopify/shopSetting",
         method: "GET",
-        params: {
-          productStoreId: productStoreId,
-          pageSize: 1
-        }
+        params: { shopId: shopIds.join(","), shopId_op: "in", settingTypeEnumId: PROCESS_REFUND_SETTING_TYPE, pageSize: shopIds.length }
       });
+      if(commonUtil.hasError(settingsResp)) {throw settingsResp.data;}
+      const settings = Array.isArray(settingsResp.data) ? settingsResp.data : [];
+
+      // Every Shopify shop of the store must process refunds; a shop without the setting does not.
+      return shopIds.every((shopId: string) => isSettingEnabled(settings.find((setting: any) => setting.shopId === shopId)?.settingValue));
     },
     async activateGiftCard(payload: any): Promise<any> {
       return api({
@@ -1470,13 +1502,6 @@ export const useOrderStore = defineStore('order', {
         url: `oms/parties/${payload.partyId}/roles`,
         method: "post",
         data: payload
-      });
-    },
-    async generateAccessToken(config: any): Promise<any> {
-      return client({
-        url: "/generateShopifyAccessToken",
-        method: "post",
-        ...config
       });
     }
   }
