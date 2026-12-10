@@ -1442,8 +1442,10 @@ export const useOrderStore = defineStore('order', {
       })
     },
     // Whether a cancellation made here reaches Shopify, and whether its refund moves money.
-    // The two checks are independent: one failing reports that one as off without hiding the other.
-    async fetchCancellationSyncStatus(productStoreId: string): Promise<{ isCancellationSyncEnabled: boolean, isProcessRefundEnabled: boolean }> {
+    // The two checks are independent. A failed sync check reports sync as off. A failed refund check
+    // reports null (unknown), not off: the sob/* endpoints it reads are granted to admins only, so for
+    // store managers it fails with a 403, and saying "Refund processing is disabled" would be a guess.
+    async fetchCancellationSyncStatus(productStoreId: string): Promise<{ isCancellationSyncEnabled: boolean, isProcessRefundEnabled: boolean | null }> {
       const [syncResult, refundResult] = await Promise.allSettled([
         this.fetchCancellationSyncEnabled(),
         this.fetchProcessRefundEnabled(productStoreId)
@@ -1454,7 +1456,7 @@ export const useOrderStore = defineStore('order', {
 
       return {
         isCancellationSyncEnabled: syncResult.status === "fulfilled" && syncResult.value,
-        isProcessRefundEnabled: refundResult.status === "fulfilled" && refundResult.value
+        isProcessRefundEnabled: refundResult.status === "fulfilled" ? refundResult.value : null
       };
     },
     // A whole-order cancellation goes through the order feed and a partial one through the item feed,

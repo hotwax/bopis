@@ -31,16 +31,12 @@
         <ion-note slot="end">{{ commonUtil.formatCurrency(orderTotal, order.currencyUom) }}</ion-note>
       </ion-item>
 
-      <ion-item lines="full" v-if="isCancellationSyncEnabled && isProcessRefundEnabled">
+      <ion-item lines="full" v-if="isCancellationSyncEnabled">
         <ion-label>
           {{ translate("Cancellation syncs to Shopify immediately") }}
-          <p>{{ translate("The customer is refunded on Shopify when the cancellation syncs.") }}</p>
-        </ion-label>
-      </ion-item>
-      <ion-item lines="full" v-else-if="isCancellationSyncEnabled">
-        <ion-label>
-          {{ translate("Cancellation syncs to Shopify immediately") }}
-          <p>{{ translate("Cancellation sync to Shopify is enabled. Refund processing is disabled.") }}</p>
+          <!-- isProcessRefundEnabled is null when the refund status could not be read: no refund line then. -->
+          <p v-if="isProcessRefundEnabled === true">{{ translate("The customer is refunded on Shopify when the cancellation syncs.") }}</p>
+          <p v-else-if="isProcessRefundEnabled === false">{{ translate("Cancellation sync to Shopify is enabled. Refund processing is disabled.") }}</p>
         </ion-label>
       </ion-item>
       <ion-item lines="full" v-else>

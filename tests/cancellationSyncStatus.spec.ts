@@ -112,14 +112,22 @@ describe("order store cancellation sync status", () => {
     expect(api.mock.calls.some(([config]) => config.url === "sob/shopify/shopSetting")).toBe(false);
   });
 
-  it("keeps one check's answer when the other fails, and logs the failure", async () => {
-    mockBackend({ feeds: { ...bothFeedsOn, ShopifyOrderItemCancelFeed: new Error("403") }, shops: [{ shopId: "SHOP_1" }], settings: [{ shopId: "SHOP_1", settingValue: "Y" }] });
+  it("reports sync off when a feed can't be read, keeping the refund answer, and logs the failure", async () => {
+    mockBackend({ feeds: { ...bothFeedsOn, ShopifyOrderItemCancelFeed: new Error("500") }, shops: [{ shopId: "SHOP_1" }], settings: [{ shopId: "SHOP_1", settingValue: "Y" }] });
+
     expect(await useOrderStore().fetchCancellationSyncStatus("STORE")).toEqual({ isCancellationSyncEnabled: false, isProcessRefundEnabled: true });
+    expect(loggerError).toHaveBeenCalledTimes(1);
+  });
+
+  // Store managers get a 403 from sob/*, which is granted to admins only: refund is then unknown, not off.
+  it("reports refund as unknown (null), not off, when the shops or settings can't be read", async () => {
+    mockBackend({ feeds: bothFeedsOn, shops: new Error("403") });
+    expect(await useOrderStore().fetchCancellationSyncStatus("STORE")).toEqual({ isCancellationSyncEnabled: true, isProcessRefundEnabled: null });
     expect(loggerError).toHaveBeenCalledTimes(1);
 
     loggerError.mockReset();
-    mockBackend({ feeds: bothFeedsOn, shops: new Error("500") });
-    expect(await useOrderStore().fetchCancellationSyncStatus("STORE")).toEqual({ isCancellationSyncEnabled: true, isProcessRefundEnabled: false });
+    mockBackend({ feeds: bothFeedsOn, shops: [{ shopId: "SHOP_1" }], settings: new Error("403") });
+    expect(await useOrderStore().fetchCancellationSyncStatus("STORE")).toEqual({ isCancellationSyncEnabled: true, isProcessRefundEnabled: null });
     expect(loggerError).toHaveBeenCalledTimes(1);
   });
 

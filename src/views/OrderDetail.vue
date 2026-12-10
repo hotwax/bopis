@@ -162,16 +162,23 @@
           <p v-if="!order.shipGroup?.items?.length && orderType === 'packed'" class="empty-state">{{ translate("All order items are cancelled") }}</p>
 
           <template v-if="orderType === 'packed'">
-            <ion-item lines="none" v-if="isCancellationSyncEnabled && isProcessRefundEnabled">
+            <ion-item lines="none" v-if="isCancellationSyncEnabled && isProcessRefundEnabled === true">
               <ion-icon slot="start" :icon="checkmarkDoneOutline"/>
               <ion-label>
                 {{ translate("Cancellation and refund sync to Shopify is enabled.") }}
               </ion-label>
             </ion-item>
-            <ion-item lines="none" v-else-if="isCancellationSyncEnabled">
+            <ion-item lines="none" v-else-if="isCancellationSyncEnabled && isProcessRefundEnabled === false">
               <ion-icon slot="start" :icon="warningOutline"/>
               <ion-label>
                 {{ translate("Cancellation sync to Shopify is enabled. Refund processing is disabled.") }}
+              </ion-label>
+            </ion-item>
+            <!-- The refund status could not be read (for example a user without access to it): say nothing about refunds. -->
+            <ion-item lines="none" v-else-if="isCancellationSyncEnabled">
+              <ion-icon slot="start" :icon="checkmarkDoneOutline"/>
+              <ion-label>
+                {{ translate("Cancellation sync to Shopify is enabled.") }}
               </ion-label>
             </ion-item>
             <ion-item lines="none" v-else>
@@ -361,7 +368,7 @@ const props = defineProps(['orderType', 'orderId', 'shipGroupSeqId']);
 
 const rejectEntireOrderReasonId = ref("REJ_AVOID_ORD_SPLIT");
 const isCancellationSyncEnabled = ref(false);
-const isProcessRefundEnabled = ref(false);
+const isProcessRefundEnabled = ref<boolean | null>(false);
 const orderTimeline = ref([] as any);
 const hasCancelledItems = ref(false);
 const hasRejectedItems = ref(false);
