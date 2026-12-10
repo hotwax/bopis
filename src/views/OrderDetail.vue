@@ -162,13 +162,13 @@
           <p v-if="!order.shipGroup?.items?.length && orderType === 'packed'" class="empty-state">{{ translate("All order items are cancelled") }}</p>
 
           <template v-if="orderType === 'packed'">
-            <ion-item lines="none" v-if="isCancelationSyncJobEnabled && isProcessRefundEnabled">
+            <ion-item lines="none" v-if="isCancellationSyncEnabled && isProcessRefundEnabled">
               <ion-icon slot="start" :icon="checkmarkDoneOutline"/>
               <ion-label>
                 {{ translate("Cancellation and refund sync to Shopify is enabled.") }}
               </ion-label>
             </ion-item>
-            <ion-item lines="none" v-else-if="isCancelationSyncJobEnabled">
+            <ion-item lines="none" v-else-if="isCancellationSyncEnabled">
               <ion-icon slot="start" :icon="warningOutline"/>
               <ion-label>
                 {{ translate("Cancellation sync to Shopify is enabled. Refund processing is disabled.") }}
@@ -360,9 +360,8 @@ import Actions from "@/authorization/actions"
 const props = defineProps(['orderType', 'orderId', 'shipGroupSeqId']);
 
 const rejectEntireOrderReasonId = ref("REJ_AVOID_ORD_SPLIT");
-const isCancelationSyncJobEnabled = ref(false);
+const isCancellationSyncEnabled = ref(false);
 const isProcessRefundEnabled = ref(false);
-const cancelJobNextRunTime = ref("");
 const orderTimeline = ref([] as any);
 const hasCancelledItems = ref(false);
 const hasRejectedItems = ref(false);
@@ -441,34 +440,10 @@ function canRequestTransfer(orderRef: any): boolean {
   );
 }
 
-async function fetchJobs() {
-  const params = {
-    "inputFields": {
-      "statusId": "SERVICE_PENDING",
-      "statusId_op": "equals",
-      "systemJobEnumId": "JOB_UL_CNCLD_ORD",
-      "systemJobEnumId_op": "equals"
-    },
-    "fieldList": ["systemJobEnumId", "statusId", "tempExprId", "runTime"],
-    "noConditionFind": "Y",
-    "viewSize": 1
-  }
-
-  try {
-    const resp = await useOrderStore().fetchJobInformation(params)
-    if(!commonUtil.hasError(resp) && resp.data.count > 0) {
-      isCancelationSyncJobEnabled.value = true;
-      cancelJobNextRunTime.value = resp.data.docs[0].runTime;
-    }
-
-    const refundStatusResp = await useOrderStore().getProcessRefundStatus(useProductStore().getCurrentProductStore.productStoreId)
-
-    if(!commonUtil.hasError(refundStatusResp) && refundStatusResp.data.count > 0) {
-      isProcessRefundEnabled.value = refundStatusResp.data.docs[0].processRefund === "Y";
-    }
-  } catch(err) {
-    logger.error(err)
-  }
+async function fetchCancellationSyncStatus() {
+  const status = await useOrderStore().fetchCancellationSyncStatus(useProductStore().getCurrentProductStore?.productStoreId)
+  isCancellationSyncEnabled.value = status.isCancellationSyncEnabled;
+  isProcessRefundEnabled.value = status.isProcessRefundEnabled;
 }
 
 async function fetchProductInventory(productId: string, shipGroupSeqId: any) {
@@ -951,9 +926,8 @@ async function cancelOrder(orderRef: any) {
     component: ConfirmCancelModal,
     componentProps: {
       order: orderRef,
-      isCancelationSyncJobEnabled: isCancelationSyncJobEnabled.value,
+      isCancellationSyncEnabled: isCancellationSyncEnabled.value,
       isProcessRefundEnabled: isProcessRefundEnabled.value,
-      cancelJobNextRunTime: cancelJobNextRunTime.value,
       orderType: props.orderType
     }
   });
@@ -1177,7 +1151,7 @@ onMounted(async () => {
   await fetchCancelReasons()
 
   if(props.orderType === "packed") {
-    fetchJobs();
+    fetchCancellationSyncStatus();
     hasCancelledItems.value = order.value.shipGroup?.items.some((item: any) => item.cancelReason);
   }
   if(props.orderType === "open") {

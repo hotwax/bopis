@@ -31,19 +31,17 @@
         <ion-note slot="end">{{ commonUtil.formatCurrency(orderTotal, order.currencyUom) }}</ion-note>
       </ion-item>
 
-      <ion-item lines="full" v-if="isCancelationSyncJobEnabled && isProcessRefundEnabled">
+      <ion-item lines="full" v-if="isCancellationSyncEnabled && isProcessRefundEnabled">
         <ion-label>
-          {{ translate("Estimated time to refund customer on Shopify") }}
-          <p>{{ translate("Showing the next estimated time to sync cancellation to Shopify") }}</p>
+          {{ translate("Cancellation syncs to Shopify immediately") }}
+          <p>{{ translate("The customer is refunded on Shopify when the cancellation syncs.") }}</p>
         </ion-label>
-        <ion-note slot="end">{{ runTimeDiff }}</ion-note>
       </ion-item>
-      <ion-item lines="full" v-else-if="isCancelationSyncJobEnabled">
+      <ion-item lines="full" v-else-if="isCancellationSyncEnabled">
         <ion-label>
-          {{ translate("Estimated time to cancellation on Shopify") }}
+          {{ translate("Cancellation syncs to Shopify immediately") }}
           <p>{{ translate("Cancellation sync to Shopify is enabled. Refund processing is disabled.") }}</p>
         </ion-label>
-        <ion-note slot="end">{{ runTimeDiff }}</ion-note>
       </ion-item>
       <ion-item lines="full" v-else>
         <ion-label>
@@ -66,17 +64,15 @@ import { closeOutline } from "ionicons/icons";
 import { useProductStore as useProductStoreSettings } from "@/store/productStore";
 import { orderUtil } from '@/utils/orderUtil'
 import { commonUtil, DxpShopifyImg, emitter, translate, logger } from "@common"
-import { DateTime } from "luxon";
 
 import { useOrderStore } from "@/store/order";
 import { useProductStore } from "@/store/product";
 
-const props = defineProps(["order", "isCancelationSyncJobEnabled", "isProcessRefundEnabled", "cancelJobNextRunTime", "orderType"]);
+const props = defineProps(["order", "isCancellationSyncEnabled", "isProcessRefundEnabled", "orderType"]);
 
 const cancelledItems = ref([] as Array<any>);
 const orderTotal = ref(0);
 const currentOrder = ref({} as any);
-const runTimeDiff = ref("");
 
 const orderStore = useOrderStore();
 const getProduct = (productId: string) => useProductStore().getProduct(productId);
@@ -87,8 +83,6 @@ onMounted(() => {
   currentOrder.value = JSON.parse(JSON.stringify(props.order))
   cancelledItems.value = currentOrder.value.shipGroup.items.filter((item: any) => item.cancelReason)
   orderTotal.value = cancelledItems.value.reduce((total: any, item: any) => getProduct(item.productId).LIST_PRICE_PURCHASE_USD_STORE_GROUP_price + total, 0)
-  const timeDiff = DateTime.fromMillis(props.cancelJobNextRunTime).diff(DateTime.local());
-  runTimeDiff.value = DateTime.local().plus(timeDiff).toRelative() || "";
 });
 
 function closeModal() {
